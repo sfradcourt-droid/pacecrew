@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PaceCrew — Ton copilote de course</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,600;0,700;0,800;0,900;1,700&family=Barlow:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #050505;
+  --bg2:      #0e0e0e;
+  --bg3:      #161616;
+  --bg4:      #1e1e1e;
+  --border:   rgba(255,255,255,0.07);
+  --border2:  rgba(255,255,255,0.13);
+  --text:     #f0efed;
+  --muted:    rgba(240,239,237,0.42);
+  --muted2:   rgba(240,239,237,0.22);
+  --lime:     #c8f135;
+  --lime2:    #d9f75c;
+  --lime-dim: rgba(200,241,53,0.12);
+  --lime-glow:rgba(200,241,53,0.22);
+  --red:      #ff4438;
+  --orange:   #ff8c42;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Barlow', sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* grain */
+body::after {
+  content:'';
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:9999;
+  opacity:.025;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* ── NAV ── */
+nav {
+  position: fixed; top:0; left:0; right:0; z-index:500;
+  padding: 18px 48px;
+  display: flex; align-items:center; justify-content:space-between;
+  background: rgba(5,5,5,0.8);
+  backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--border);
+}
+
+.logo {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.logo em { color: var(--lime); font-style: normal; }
+
+.nav-links { display:flex; align-items:center; gap:32px; }
+.nav-links a {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  letter-spacing: 0.04em;
+  transition: color .2s;
+}
+.nav-links a:hover { color: var(--text); }
+
+.nav-btn {
+  background: var(--lime);
+  color: #050505;
+  border: none;
+  border-radius: 6px;
+  padding: 10px 22px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background .2s, transform .15s;
+}
+.nav-btn:hover { background: var(--lime2); transform: translateY(-1px); }
+
+@media(max-width:700px){
+  nav { padding: 16px 20px; }
+  .nav-links { display:none; }
+}
+
+/* ── HERO ── */
+.hero {
+  min-height: 100vh;
+  padding: 120px 48px 80px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+  align-items: center;
+  max-width: 1200px;
+  margin: 0 auto;
+  position: relative;
+}
+
+@media(max-width:900px){
+  .hero { grid-template-columns:1fr; padding:120px 24px 60px; gap:48px; }
+}
+
+.hero-bg {
+  position: absolute;
+  top: 0; right: 0;
+  width: 55%;
+  height: 100%;
+  background: radial-gradient(ellipse at 70% 40%, rgba(200,241,53,0.06) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.hero-left { position: relative; z-index:1; }
+
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--lime-glow);
+  border-radius: 4px;
+  padding: 5px 12px;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lime);
+  margin-bottom: 28px;
+}
+
+.tag-pulse {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+  animation: tagpulse 2s ease-in-out infinite;
+}
+@keyframes tagpulse {
+  0%,100%{ opacity:1; box-shadow:0 0 0 0 var(--lime-glow); }
+  50%{ opacity:.7; box-shadow:0 0 0 6px transparent; }
+}
+
+.hero-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: clamp(52px, 7vw, 92px);
+  line-height: 0.94;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+.hero-title .hl { color: var(--lime); }
+.hero-title .hl2 { color: var(--orange); }
+
+.hero-sub {
+  font-size: 16px;
+  font-weight: 300;
+  color: var(--muted);
+  line-height: 1.7;
+  max-width: 460px;
+  margin-bottom: 40px;
+}
+
+.hero-sub strong { color: var(--text); font-weight: 600; }
+
+/* FORM */
+.form-wrap {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 440px;
+}
+
+.form-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lime);
+  margin-bottom: 14px;
+  display: block;
+}
+
+.form-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.form-input {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-family: 'Barlow', sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+  transition: border-color .2s;
+}
+.form-input::placeholder { color: var(--muted2); }
+.form-input:focus { border-color: var(--lime); }
+
+.form-submit {
+  width: 100%;
+  background: var(--lime);
+  color: #050505;
+  border: none;
+  border-radius: 8px;
+  padding: 15px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background .2s, transform .15s, box-shadow .2s;
+}
+.form-submit:hover {
+  background: var(--lime2);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(200,241,53,0.3);
+}
+.form-submit:active { transform: translateY(0); }
+
+.form-note {
+  font-size: 11px;
+  color: var(--muted2);
+  text-align: center;
+  margin-top: 10px;
+}
+
+.success-box {
+  display: none;
+  background: rgba(200,241,53,0.08);
+  border: 1px solid rgba(200,241,53,0.25);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+  color: var(--lime);
+  font-size: 14px;
+  font-weight: 500;
+  margin-top: 10px;
+}
+
+/* HERO RIGHT — dashboard preview */
+.hero-right {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 32px 80px rgba(0,0,0,0.6);
+}
+
+.dash-bar {
+  background: var(--bg3);
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.dot { width:10px; height:10px; border-radius:50%; }
+
+.dash-title {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--muted2);
+  margin-left: 8px;
+  letter-spacing: 0.06em;
+}
+
+.dash-body { padding: 20px; }
+
+.dash-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.ds {
+  background: var(--bg3);
+  padding: 12px 14px;
+}
+.ds-l { font-size: 9px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted2); margin-bottom:4px; }
+.ds-v { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:20px; letter-spacing:.02em; color:var(--text); line-height:1; }
+.ds-v.lime { color: var(--lime); }
+.ds-v.or { color: var(--orange); }
+.ds-v.rd { color: var(--red); }
+
+.dash-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+.dc {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+.dc-title { font-size:9px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted2); margin-bottom:12px; font-family:'DM Mono',monospace; }
+
+.rav-row {
+  display:flex; align-items:center; gap:8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size:11px;
+}
+.rav-row:last-child { border:none; }
+.rav-km { font-family:'DM Mono',monospace; font-size:9px; color:var(--muted2); min-width:20px; }
+.rav-txt { color:var(--text); font-size:11px; }
+.rav-sub { color:var(--muted); font-size:10px; }
+
+.sc-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+}
+.sc-row:first-child { border-color:rgba(200,241,53,.25); background:rgba(200,241,53,.05); }
+.sc-row:last-child { opacity:.5; }
+.sc-l { font-size:10px; color:var(--muted); }
+.sc-v { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:20px; }
+.sc-row:first-child .sc-v { color:var(--lime); }
+
+/* ── SECTION BASE ── */
+.section {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 100px 48px;
+}
+@media(max-width:700px){ .section { padding:70px 24px; } }
+
+.eyebrow {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--lime);
+  margin-bottom: 12px;
+}
+
+.section-h {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: clamp(40px, 5vw, 70px);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin-bottom: 48px;
+}
+
+/* ── FEATURES ── */
+.feat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+@media(max-width:800px){ .feat-grid { grid-template-columns:1fr; } }
+
+.feat {
+  background: var(--bg2);
+  padding: 36px 32px;
+  position: relative;
+  transition: background .25s;
+}
+.feat:hover { background: var(--bg3); }
+.feat::after {
+  content:'';
+  position:absolute;
+  bottom:0; left:32px; right:32px;
+  height:2px;
+  background: var(--lime);
+  opacity:0;
+  transition: opacity .25s;
+}
+.feat:hover::after { opacity:1; }
+
+.feat-icon { font-size:28px; margin-bottom:16px; }
+
+.feat-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.feat-desc { font-size: 13px; color: var(--muted); line-height: 1.65; font-weight:300; }
+
+/* ── HOW IT WORKS ── */
+.steps-wrap {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 40px;
+}
+@media(max-width:700px){ .steps-wrap { grid-template-columns:1fr; gap:24px; } }
+
+.step {
+  position: relative;
+  padding-top: 20px;
+}
+
+.step-n {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: 80px;
+  line-height: 1;
+  color: rgba(200,241,53,0.08);
+  letter-spacing: -0.02em;
+  position: absolute;
+  top: 0; left: 0;
+}
+
+.step-content { padding-top: 40px; }
+
+.step-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.step-desc { font-size: 13px; color: var(--muted); line-height: 1.65; font-weight:300; }
+
+/* ── AFFILIATE STRIP ── */
+.affiliate-section {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 60px 48px;
+}
+
+.aff-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.aff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+  align-items: center;
+}
+@media(max-width:800px){ .aff-grid { grid-template-columns:1fr; gap:40px; } }
+
+.aff-left .eyebrow { margin-bottom:12px; }
+
+.aff-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: clamp(36px, 4vw, 56px);
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  color: var(--text);
+  margin-bottom: 16px;
+}
+
+.aff-sub { font-size: 14px; color: var(--muted); line-height: 1.7; font-weight:300; max-width:420px; }
+
+.partner-cards { display:flex; flex-direction:column; gap:12px; }
+
+.partner-card {
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: border-color .2s, transform .2s;
+}
+.partner-card:hover { border-color: rgba(200,241,53,.3); transform: translateX(4px); }
+
+.partner-info { flex:1; }
+.partner-name {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+.partner-desc { font-size: 12px; color: var(--muted); }
+
+.partner-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--lime-dim);
+  color: var(--lime);
+  border: 1px solid var(--lime-glow);
+  border-radius: 4px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.partner-soon {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--muted2);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+/* ── DATA CATEGORIES ── */
+.data-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+@media(max-width:800px){ .data-grid { grid-template-columns:repeat(2,1fr); } }
+
+.data-card {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 24px 20px;
+  text-align: center;
+  transition: border-color .2s, transform .2s;
+}
+.data-card:hover { border-color: rgba(200,241,53,.3); transform: translateY(-4px); }
+
+.data-icon { font-size: 28px; margin-bottom: 12px; }
+
+.data-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.data-desc { font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+/* ── TESTIMONIALS ── */
+.testi-grid {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 16px;
+}
+@media(max-width:800px){ .testi-grid { grid-template-columns:1fr; } }
+
+.testi {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  padding: 28px;
+}
+
+.testi-stars { color: var(--lime); font-size: 12px; margin-bottom: 14px; letter-spacing: 2px; }
+
+.testi-text { font-size: 14px; color: var(--text); line-height: 1.7; font-style: italic; font-weight:300; margin-bottom: 20px; }
+
+.testi-author { display:flex; align-items:center; gap:12px; }
+
+.testi-av {
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: #050505;
+  display: flex; align-items:center; justify-content:center;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.testi-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.testi-role { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+/* ── CTA FINAL ── */
+.cta-wrap {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 48px 120px;
+}
+@media(max-width:700px){ .cta-wrap { padding: 0 24px 80px; } }
+
+.cta-box {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 20px;
+  padding: 72px 60px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-box::before {
+  content:'';
+  position:absolute;
+  top:-30%;left:50%;transform:translateX(-50%);
+  width:500px;height:300px;
+  background: radial-gradient(ellipse, rgba(200,241,53,0.08) 0%, transparent 70%);
+  pointer-events:none;
+}
+
+.cta-h {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: clamp(44px, 6vw, 80px);
+  text-transform: uppercase;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin-bottom: 14px;
+}
+.cta-h span { color: var(--lime); }
+
+.cta-sub { font-size:15px; color:var(--muted); margin-bottom:40px; font-weight:300; line-height:1.6; }
+
+.cta-form-inner {
+  display:flex; flex-direction:column; align-items:center; gap:10px;
+  max-width:380px; margin:0 auto;
+}
+
+/* ── FOOTER ── */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 32px 48px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+}
+
+.footer-logo {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.footer-logo em { color:var(--lime); font-style:normal; }
+
+.footer-links { display:flex; gap:24px; flex-wrap:wrap; }
+.footer-links a { font-size:12px; color:var(--muted2); text-decoration:none; transition:color .2s; }
+.footer-links a:hover { color:var(--text); }
+
+.footer-copy { font-size:11px; color:var(--muted2); }
+
+/* ── GPX UPLOAD ── */
+.gpx-zone {
+  margin: 12px 16px 0;
+  border: 1.5px dashed rgba(200,241,53,0.3);
+  border-radius: 10px;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+  background: rgba(200,241,53,0.03);
+}
+.gpx-zone:hover { border-color: var(--lime); background: rgba(200,241,53,0.06); }
+.gpx-zone.loaded { border-color: var(--lime); background: rgba(200,241,53,0.08); }
+.gpx-icon { font-size: 20px; margin-bottom: 4px; }
+.gpx-label { font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--lime); }
+.gpx-sub { font-size:10px; color:var(--muted2); margin-top:2px; }
+
+.leaflet-container { background:#0a0a0a !important; }
+
+.reveal { opacity:0; transform:translateY(28px); transition:opacity .7s ease, transform .7s ease; }
+.reveal.visible { opacity:1; transform:translateY(0); }
+
+/* ── SCROLL DIVIDER ── */
+.divider {
+  width:100%;
+  height:1px;
+  background: linear-gradient(90deg, transparent 0%, var(--border2) 30%, var(--border2) 70%, transparent 100%);
+}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">Pace<em>Crew</em></div>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#partenaires">Partenaires</a>
+    <a href="#waitlist">Bêta</a>
+  </div>
+  <a href="#waitlist" class="nav-btn">Accès gratuit →</a>
+</nav>
+
+<!-- ══ HERO ══ -->
+<div class="hero">
+  <div class="hero-bg"></div>
+
+  <!-- LEFT -->
+  <div class="hero-left">
+    <div class="hero-tag">
+      <div class="tag-pulse"></div>
+      Bêta ouverte
+    </div>
+
+    <h1 class="hero-title">
+      Ton copilote<br>
+      de <span class="hl">course</span><br>
+      <span class="hl2">intelligent</span>
+    </h1>
+
+    <p class="hero-sub">
+      Trail, marathon, semi, 10km. Entre ta course — reçois <strong>un plan nutrition minute par minute</strong>, ta prévision de temps et ton budget complet. <strong>En 30 secondes.</strong>
+    </p>
+
+    <div class="form-wrap" id="waitlist">
+      <span class="form-label">▸ Accès bêta gratuit</span>
+      <div class="form-row">
+        <input type="email" class="form-input" placeholder="ton@email.com" id="heroEmail">
+      </div>
+      <button class="form-submit" onclick="submitForm('heroEmail','heroOk')">
+        Rejoindre la liste d'attente →
+      </button>
+      <div class="success-box" id="heroOk">✓ Tu es sur la liste ! On revient vers toi très vite.</div>
+      <p class="form-note">Gratuit · Pas de spam · Accès prioritaire garanti</p>
+    </div>
+  </div>
+
+  <!-- RIGHT — dashboard with GPX map -->
+  <div class="hero-right">
+    <div class="dashboard">
+      <div class="dash-bar">
+        <div class="dot" style="background:#ff5f57;"></div>
+        <div class="dot" style="background:#febc2e;"></div>
+        <div class="dot" style="background:#28c840;"></div>
+        <span class="dash-title" id="dashTitle">pacecrew · démo marathon-du-mont-blanc</span>
+      </div>
+
+      <!-- GPX UPLOAD ZONE -->
+      <div class="gpx-zone" id="gpxZone" onclick="document.getElementById('gpxInput').click()">
+        <input type="file" id="gpxInput" accept=".gpx" style="display:none" onchange="loadGPX(this)">
+        <div class="gpx-icon">📂</div>
+        <div class="gpx-label">Upload ton fichier GPX</div>
+        <div class="gpx-sub">Clique ou glisse ton .gpx ici</div>
+      </div>
+
+      <div class="dash-body">
+        <!-- STATS -->
+        <div class="dash-stats">
+          <div class="ds"><div class="ds-l">Distance</div><div class="ds-v" id="statDist">42 km</div></div>
+          <div class="ds"><div class="ds-l">D+</div><div class="ds-v lime" id="statDp">2 500m</div></div>
+          <div class="ds"><div class="ds-l">Objectif</div><div class="ds-v" id="statObj">5h00</div></div>
+          <div class="ds"><div class="ds-l">Budget</div><div class="ds-v or" id="statBudget">312€</div></div>
+        </div>
+
+        <!-- MAP -->
+        <div id="raceMap" style="width:100%;height:220px;border-radius:10px;overflow:hidden;margin-bottom:12px;border:1px solid var(--border);"></div>
+
+        <!-- NUTRITION + PERF -->
+        <div class="dash-grid">
+          <div class="dc">
+            <div class="dc-title">Plan nutrition</div>
+            <div id="ravList">
+              <div class="rav-row"><span class="rav-km">0</span><span>🏁</span><div><div class="rav-txt">Départ</div><div class="rav-sub">1 gel · Eau 200ml</div></div></div>
+              <div class="rav-row"><span class="rav-km">8</span><span>💧</span><div><div class="rav-txt">Les Houches</div><div class="rav-sub">Électrolytes · 25g</div></div></div>
+              <div class="rav-row"><span class="rav-km">21</span><span>🍌</span><div><div class="rav-txt">Argentière</div><div class="rav-sub">Soupe + banane</div></div></div>
+              <div class="rav-row"><span class="rav-km">28</span><span>⚡</span><div><div class="rav-txt">Col de Montets</div><div class="rav-sub">Zone critique · 2 gels</div></div></div>
+              <div class="rav-row"><span class="rav-km">42</span><span>🏆</span><div><div class="rav-txt">Arrivée</div><div class="rav-sub">Récup · protéines</div></div></div>
+            </div>
+          </div>
+          <div class="dc">
+            <div class="dc-title">Performance</div>
+            <div class="sc-row"><div class="sc-l">Optimiste · 6'30/km</div><div class="sc-v" id="sc1">4H45</div></div>
+            <div class="sc-row"><div class="sc-l">Réaliste · 6'45/km</div><div class="sc-v" id="sc2">5H00</div></div>
+            <div class="sc-row"><div class="sc-l">Conservateur</div><div class="sc-v" id="sc3" style="color:var(--muted);">5H15</div></div>
+            <div style="margin-top:10px;padding:10px;background:var(--bg2);border-radius:6px;font-size:10px;color:var(--muted);line-height:1.6;" id="perfTip">
+              💡 Pars à 6'30/km. Marche >15% de pente. Pénalité D+ : +18% vs plat.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ══ DATA CATEGORIES ══ -->
+<section class="section reveal" id="features">
+  <div class="eyebrow">Ce que tu analyses</div>
+  <div class="section-h">Toutes tes données.<br>Un seul endroit.</div>
+  <div class="data-grid">
+    <div class="data-card">
+      <div class="data-icon">🗺️</div>
+      <div class="data-title">Tracé GPX</div>
+      <div class="data-desc">Carte interactive, ravitos positionnés, zones critiques</div>
+    </div>
+    <div class="data-card">
+      <div class="data-icon">🥗</div>
+      <div class="data-title">Nutrition</div>
+      <div class="data-desc">Plan heure par heure, calories, glucides, hydratation</div>
+    </div>
+    <div class="data-card">
+      <div class="data-icon">👟</div>
+      <div class="data-title">Équipement</div>
+      <div class="data-desc">Analyse ton matos, comble les manques, meilleurs prix</div>
+    </div>
+    <div class="data-card">
+      <div class="data-icon">💰</div>
+      <div class="data-title">Budget</div>
+      <div class="data-desc">Dossard, transport, logement, nutrition — tout centralisé</div>
+    </div>
+    <div class="data-card">
+      <div class="data-icon">⏱️</div>
+      <div class="data-title">Performance</div>
+      <div class="data-desc">Prévisions chrono, allure cible, analyse de progression</div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══ FEATURES ══ -->
+<section class="section reveal">
+  <div class="eyebrow">Fonctionnalités</div>
+  <div class="section-h">Tout ce dont<br>tu as besoin.</div>
+  <div class="feat-grid">
+    <div class="feat">
+      <div class="feat-icon">🗺️</div>
+      <div class="feat-title">Carte GPX Interactive</div>
+      <div class="feat-desc">Upload ton fichier GPX. Les ravitos se positionnent automatiquement sur le tracé. Clique sur chaque point pour voir le détail nutrition.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">🧠</div>
+      <div class="feat-title">IA Nutrition</div>
+      <div class="feat-desc">Plan de ravitaillement calibré sur ta distance, ton D+, ton poids et ton allure cible. Adapté à la météo du jour J.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📊</div>
+      <div class="feat-title">Prévision Réaliste</div>
+      <div class="feat-desc">Ton chrono basé sur ton volume d'entraînement réel, pas un calcul générique. 3 scénarios : optimiste, réaliste, conservateur.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">💰</div>
+      <div class="feat-title">Budget Complet</div>
+      <div class="feat-desc">Dossard, nutrition, équipement, transport, logement. Zéro mauvaise surprise le jour J.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">👟</div>
+      <div class="feat-title">Équipement Intelligent</div>
+      <div class="feat-desc">Analyse ce que tu as, recommande ce qui manque pour ta course. Lié aux meilleurs revendeurs outdoor au meilleur prix.</div>
+    </div>
+    <div class="feat">
+      <div class="feat-icon">📈</div>
+      <div class="feat-title">Suivi Progression</div>
+      <div class="feat-desc">Historique de toutes tes courses, évolution de tes performances, analyse de ta progression sur le long terme.</div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══ HOW IT WORKS ══ -->
+<section class="section reveal">
+  <div class="eyebrow">Workflow</div>
+  <div class="section-h">Simple comme<br>un départ.</div>
+  <div class="steps-wrap">
+    <div class="step">
+      <div class="step-n">01</div>
+      <div class="step-content">
+        <div class="step-title">Entre ta course</div>
+        <div class="step-desc">Distance, dénivelé, date. Upload ton fichier GPX pour la carte interactive. 30 secondes.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-n">02</div>
+      <div class="step-content">
+        <div class="step-title">Ton profil</div>
+        <div class="step-desc">Niveau, volume d'entraînement hebdo, poids. L'IA calibre tout sur ta réalité.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-n">03</div>
+      <div class="step-content">
+        <div class="step-title">Reçois ton plan</div>
+        <div class="step-desc">Nutrition, performance, équipement, budget. Tout généré, tout personnalisé, exportable en PDF.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ══ AFFILIATE ══ -->
+<div class="affiliate-section reveal" id="partenaires">
+  <div class="aff-inner">
+    <div class="aff-grid">
+      <div class="aff-left">
+        <div class="eyebrow">Partenaires équipement</div>
+        <div class="aff-title">Le bon matos.<br>Au meilleur prix.</div>
+        <p class="aff-sub">PaceCrew analyse ton équipement et te recommande exactement ce qui manque pour ta course — directement chez les meilleurs revendeurs outdoor spécialisés. Tu gagnes du temps, tu paies moins cher.</p>
+      </div>
+      <div class="partner-cards">
+        <div class="partner-card">
+          <div class="partner-info">
+            <div class="partner-name">Tonton Outdoor</div>
+            <div class="partner-desc">Spécialiste trail & montagne · Matériel technique</div>
+          </div>
+          <div class="partner-badge">Partenaire</div>
+        </div>
+        <div class="partner-card">
+          <div class="partner-info">
+            <div class="partner-name">iRun</div>
+            <div class="partner-desc">Running & trail · Chaussures & nutrition</div>
+          </div>
+          <div class="partner-badge">Partenaire</div>
+        </div>
+        <div class="partner-card">
+          <div class="partner-info">
+            <div class="partner-name">Decathlon</div>
+            <div class="partner-desc">Équipement entrée & milieu de gamme</div>
+          </div>
+          <div class="partner-soon">Bientôt</div>
+        </div>
+        <div class="partner-card">
+          <div class="partner-info">
+            <div class="partner-name">Ta boutique ?</div>
+            <div class="partner-desc">Vous êtes revendeur outdoor ? Travaillons ensemble.</div>
+          </div>
+          <div class="partner-soon">Contact →</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- ══ TESTIMONIALS ══ -->
+<section class="section reveal">
+  <div class="eyebrow">Early adopters</div>
+  <div class="section-h">Ils testent<br>en avant-première.</div>
+  <div class="testi-grid">
+    <div class="testi">
+      <div class="testi-stars">★★★★★</div>
+      <div class="testi-text">"Mon plan nutrition pour le Marathon du Mont-Blanc en 30 secondes. Exactement ce dont j'avais besoin avant chaque course."</div>
+      <div class="testi-author">
+        <div class="testi-av">T</div>
+        <div>
+          <div class="testi-name">Thomas R.</div>
+          <div class="testi-role">Ultra-traileur · 68kg · 80km/sem</div>
+        </div>
+      </div>
+    </div>
+    <div class="testi">
+      <div class="testi-stars">★★★★★</div>
+      <div class="testi-text">"Enfin un outil qui prend en compte mon vrai volume. Les prévisions sont réalistes, pas des calculs génériques de calculatrice."</div>
+      <div class="testi-author">
+        <div class="testi-av" style="background:#f97316;color:#fff;">M</div>
+        <div>
+          <div class="testi-name">Marie L.</div>
+          <div class="testi-role">Marathonienne · PB 3h42</div>
+        </div>
+      </div>
+    </div>
+    <div class="testi">
+      <div class="testi-stars">★★★★★</div>
+      <div class="testi-text">"Le budget complet c'est ce qui m'a convaincu. Je ne réalisais pas ce que me coûtait vraiment chaque course avant ça."</div>
+      <div class="testi-author">
+        <div class="testi-av" style="background:#ef4444;color:#fff;">A</div>
+        <div>
+          <div class="testi-name">Antoine M.</div>
+          <div class="testi-role">Trail runner · UTMB finisher 2023</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ CTA FINAL ══ -->
+<div class="cta-wrap reveal">
+  <div class="cta-box">
+    <div class="cta-h">Prêt à courir<br><span>plus intelligemment ?</span></div>
+    <p class="cta-sub">Les 50 premiers inscrits accèdent gratuitement à la bêta<br>et gardent un tarif early bird à vie.</p>
+    <div class="cta-form-inner">
+      <input type="email" class="form-input" placeholder="ton@email.com" id="ctaEmail" style="width:100%;">
+      <button class="form-submit" onclick="submitForm('ctaEmail','ctaOk')" style="width:100%;">
+        Accès gratuit en avant-première →
+      </button>
+      <div class="success-box" id="ctaOk">✓ Inscription confirmée ! On te contacte très vite.</div>
+      <p class="form-note">Gratuit · Pas de spam · Désabonnement en 1 clic</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FOOTER ══ -->
+<footer>
+  <div class="footer-logo">Pace<em>Crew</em></div>
+  <div class="footer-links">
+    <a href="#features">Features</a>
+    <a href="#partenaires">Partenaires</a>
+    <a href="#waitlist">Bêta gratuite</a>
+  </div>
+  <div class="footer-copy">© 2025 PaceCrew · Fait pour les runners qui veulent des données</div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── MAP INIT (démo par défaut) ──
+let raceMap = L.map('raceMap', { zoomControl:false, scrollWheelZoom:false, attributionControl:false })
+               .setView([45.98, 6.915], 11);
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:16 }).addTo(raceMap);
+
+// Tracé démo
+const demoTrace = [
+  [45.9237,6.8694],[45.9310,6.8750],[45.9400,6.8820],[45.9480,6.8890],
+  [45.9560,6.8960],[45.9650,6.9030],[45.9740,6.9110],[45.9820,6.9190],
+  [45.9900,6.9270],[45.9970,6.9350],[46.0050,6.9430],[46.0130,6.9510],
+  [46.0210,6.9590],[46.0300,6.9660],[46.0390,6.9730],[46.0460,6.9800],
+  [46.0530,6.9860],[46.0590,6.9920],[46.0630,6.9980],[46.0655,7.0050],
+  [46.0665,7.0120],[46.0650,7.0190],[46.0610,7.0230],[46.0555,7.0210],
+  [46.0480,7.0160],[46.0400,7.0090],[46.0310,7.0020],[46.0220,6.9950],
+  [46.0130,6.9870],[46.0030,6.9790],[45.9930,6.9710],[45.9830,6.9620],
+  [45.9720,6.9540],[45.9610,6.9450],[45.9490,6.9360],[45.9370,6.9260],
+  [45.9237,6.8694]
+];
+
+let polyline = L.polyline(demoTrace, { color:'#c8f135', weight:2.5, opacity:.85 }).addTo(raceMap);
+raceMap.fitBounds(polyline.getBounds(), { padding:[12,12] });
+
+function mkIcon(bg, emoji) {
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:26px;height:26px;background:${bg};border-radius:50%;border:1.5px solid rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.7);">${emoji}</div>`,
+    iconSize:[26,26], iconAnchor:[13,13], popupAnchor:[0,-15]
+  });
+}
+
+const demoPoints = [
+  { ll:[45.9237,6.8694], bg:'#166534', e:'🏁', t:'Départ / Arrivée', s:'km 0 & 42 · Chamonix' },
+  { ll:[45.9820,6.9190], bg:'#1e40af', e:'💧', t:'Les Houches', s:'km 8 · Eau + électrolytes' },
+  { ll:[46.0050,6.9430], bg:'#92400e', e:'🍌', t:'Argentière', s:'km 21 · Soupe + banane' },
+  { ll:[46.0590,6.9920], bg:'#4c1d95', e:'⚡', t:'Col de Montets', s:'km 28 · Zone critique' },
+  { ll:[46.0655,7.0050], bg:'#1e40af', e:'💧', t:'Vallorcine', s:'km 32 · Gel caféiné' },
+];
+
+let markers = [];
+demoPoints.forEach(p => {
+  const m = L.marker(p.ll, { icon: mkIcon(p.bg, p.e) }).addTo(raceMap)
+    .bindPopup(`<strong style="font-size:12px;">${p.t}</strong><br><span style="font-size:11px;color:#666;">${p.s}</span>`);
+  markers.push(m);
+});
+
+// ── GPX PARSER ──
+function loadGPX(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  const zone = document.getElementById('gpxZone');
+  zone.classList.add('loaded');
+  zone.querySelector('.gpx-label').textContent = '✓ ' + file.name;
+  zone.querySelector('.gpx-sub').textContent = 'Tracé chargé — analyse en cours...';
+  document.getElementById('dashTitle').textContent = 'pacecrew · ' + file.name;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const parser = new DOMParser();
+    const xml = parser.parseFromString(e.target.result, 'text/xml');
+
+    // Récupère les points du tracé
+    const trkpts = xml.querySelectorAll('trkpt');
+    const rtepts = xml.querySelectorAll('rtept');
+    const pts = trkpts.length > 0 ? trkpts : rtepts;
+
+    if (pts.length === 0) {
+      zone.querySelector('.gpx-sub').textContent = '⚠ Aucun point trouvé dans ce GPX';
+      return;
+    }
+
+    const coords = [];
+    let elevations = [];
+    pts.forEach(pt => {
+      const lat = parseFloat(pt.getAttribute('lat'));
+      const lon = parseFloat(pt.getAttribute('lon'));
+      const eleEl = pt.querySelector('ele');
+      const ele = eleEl ? parseFloat(eleEl.textContent) : 0;
+      if (!isNaN(lat) && !isNaN(lon)) {
+        coords.push([lat, lon]);
+        elevations.push(ele);
+      }
+    });
+
+    // Calcule distance
+    let totalDist = 0;
+    for (let i = 1; i < coords.length; i++) {
+      totalDist += haversine(coords[i-1], coords[i]);
+    }
+
+    // Calcule D+
+    let totalDp = 0;
+    for (let i = 1; i < elevations.length; i++) {
+      const diff = elevations[i] - elevations[i-1];
+      if (diff > 0) totalDp += diff;
+    }
+
+    const distKm = Math.round(totalDist / 100) / 10;
+    const dpM = Math.round(totalDp / 10) * 10;
+
+    // Met à jour les stats
+    document.getElementById('statDist').textContent = distKm + ' km';
+    document.getElementById('statDp').textContent = dpM.toLocaleString() + 'm';
+
+    // Calcule les prévisions (formule simplifiée)
+    const baseMin = distKm * 6.0; // minutes à 6'/km
+    const dpPenalty = dpM * 0.006; // ~6s par mètre de D+
+    const totalMin = baseMin + dpPenalty;
+    const opt = fmtTime(totalMin * 0.92);
+    const real = fmtTime(totalMin);
+    const safe = fmtTime(totalMin * 1.1);
+
+    document.getElementById('sc1').textContent = opt;
+    document.getElementById('sc2').textContent = real;
+    document.getElementById('sc3').textContent = safe;
+
+    // Calcule budget estimé
+    const budget = Math.round(80 + distKm * 0.8 + dpM * 0.01);
+    document.getElementById('statBudget').textContent = budget + '€';
+    document.getElementById('statObj').textContent = real;
+
+    // Ravitos auto (tous les ~8km)
+    const ravInterval = Math.max(6, Math.round(distKm / 6));
+    const ravData = buildRavitos(distKm, ravInterval);
+    document.getElementById('ravList').innerHTML = ravData;
+
+    // Affiche le tracé sur la carte
+    markers.forEach(m => raceMap.removeLayer(m));
+    markers = [];
+    if (polyline) raceMap.removeLayer(polyline);
+
+    polyline = L.polyline(coords, { color:'#c8f135', weight:2.5, opacity:.85 }).addTo(raceMap);
+    raceMap.fitBounds(polyline.getBounds(), { padding:[12,12] });
+
+    // Marqueurs départ/arrivée
+    const start = coords[0];
+    const end = coords[coords.length - 1];
+    markers.push(L.marker(start, { icon: mkIcon('#166534','🏁') }).addTo(raceMap).bindPopup('Départ'));
+    markers.push(L.marker(end, { icon: mkIcon('#166534','🏆') }).addTo(raceMap).bindPopup('Arrivée'));
+
+    // Marqueurs ravitos auto
+    const ravKms = [];
+    for (let k = ravInterval; k < distKm - 2; k += ravInterval) ravKms.push(k);
+    ravKms.forEach((km, i) => {
+      const idx = Math.round((km / distKm) * (coords.length - 1));
+      const icons = ['💧','🍌','⚡','💧','🥤'];
+      const bgs = ['#1e40af','#92400e','#4c1d95','#1e40af','#064e3b'];
+      const ic = icons[i % icons.length];
+      const bg = bgs[i % bgs.length];
+      markers.push(L.marker(coords[idx], { icon: mkIcon(bg, ic) }).addTo(raceMap)
+        .bindPopup(`Ravito km ${km}`));
+    });
+
+    zone.querySelector('.gpx-sub').textContent = `${coords.length} points · ${distKm} km · ${dpM}m D+`;
+  };
+  reader.readAsText(file);
+}
+
+// GPX drag & drop
+const gpxZone = document.getElementById('gpxZone');
+gpxZone.addEventListener('dragover', e => { e.preventDefault(); gpxZone.style.borderColor='var(--lime)'; });
+gpxZone.addEventListener('dragleave', () => { gpxZone.style.borderColor=''; });
+gpxZone.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file && file.name.endsWith('.gpx')) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('gpxInput').files = dt.files;
+    loadGPX(document.getElementById('gpxInput'));
+  }
+});
+
+// Helpers
+function haversine(a, b) {
+  const R = 6371000;
+  const dLat = (b[0]-a[0]) * Math.PI/180;
+  const dLon = (b[1]-a[1]) * Math.PI/180;
+  const x = Math.sin(dLat/2)**2 + Math.cos(a[0]*Math.PI/180)*Math.cos(b[0]*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+}
+
+function fmtTime(min) {
+  const h = Math.floor(min/60);
+  const m = Math.round(min%60);
+  return `${h}H${String(m).padStart(2,'0')}`;
+}
+
+function buildRavitos(dist, interval) {
+  const icons = ['🏁','💧','🍌','⚡','💧','🥤','🏆'];
+  const names = ['Départ','Ravito boisson','Ravito solide','Zone critique','Ravito boisson','Dernier effort','Arrivée'];
+  const details = ['1 gel · Eau 200ml','Eau + électrolytes','Barre + fruit · 400ml','2 gels rapides · Zone difficile','Gel caféiné · eau','Eau seule · tenir l\'allure','Récup · protéines'];
+  let html = '';
+  const points = [0];
+  for (let k = interval; k < dist - 2; k += interval) points.push(Math.round(k));
+  points.push(Math.round(dist));
+  points.slice(0,7).forEach((km, i) => {
+    const idx = Math.min(i, icons.length-1);
+    html += `<div class="rav-row"><span class="rav-km">${km}</span><span>${icons[idx]}</span><div><div class="rav-txt">${names[idx]}</div><div class="rav-sub">${details[idx]}</div></div></div>`;
+  });
+  return html;
+}
+</script>
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting){ e.target.classList.add('visible'); obs.unobserve(e.target); } });
+}, { threshold: 0.08 });
+document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+// Submit — envoie vers Google Sheet via Google Apps Script
+async function submitForm(inputId, okId) {
+  const emailEl = document.getElementById(inputId);
+  const email = emailEl.value.trim();
+
+  if (!email || !email.includes('@')) {
+    emailEl.style.borderColor = '#ff4438';
+    emailEl.focus();
+    setTimeout(() => emailEl.style.borderColor = '', 2000);
+    return;
+  }
+
+  const btn = emailEl.nextElementSibling;
+  btn.textContent = 'Envoi...';
+  btn.disabled = true;
+
+  try {
+    await fetch('https://script.google.com/macros/s/AKfycbysGm-Ti0x9V6jnrPl0QR3CAyylL8Lihip7J7nL7Mj4R087Zm-O8SgXi0oiW6d9IeIo/exec', {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'email=' + encodeURIComponent(email)
+    });
+  } catch(e) {}
+
+  emailEl.style.display = 'none';
+  btn.style.display = 'none';
+  document.getElementById(okId).style.display = 'block';
+}
+
+// Smooth scroll nav
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    const target = document.querySelector(a.getAttribute('href'));
+    if(target) target.scrollIntoView({ behavior:'smooth', block:'start' });
+  });
+});
+</script>
+</body>
+</html>
