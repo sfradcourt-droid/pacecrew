@@ -1246,13 +1246,36 @@ function buildRavitos(dist, interval) {
   });
   return html;
 }
+}
 </script>
+
+<script>
+// ── SCROLL REVEAL ──
 const obs = new IntersectionObserver(entries => {
   entries.forEach(e => { if(e.isIntersecting){ e.target.classList.add('visible'); obs.unobserve(e.target); } });
 }, { threshold: 0.08 });
 document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
 
-// Submit — envoie vers Google Sheet via Google Apps Script
+// ── ZOOM CONTROLS ──
+document.addEventListener('DOMContentLoaded', () => {
+  const zoomIn  = document.createElement('button');
+  const zoomOut = document.createElement('button');
+  const zStyle = `position:absolute;z-index:1000;right:10px;width:30px;height:30px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;`;
+  zoomIn.style.cssText  = zStyle + 'top:10px;';
+  zoomOut.style.cssText = zStyle + 'top:46px;';
+  zoomIn.innerHTML  = '+';
+  zoomOut.innerHTML = '−';
+  zoomIn.onclick  = () => raceMap.zoomIn();
+  zoomOut.onclick = () => raceMap.zoomOut();
+  const mapEl = document.getElementById('raceMap');
+  if (mapEl) {
+    mapEl.style.position = 'relative';
+    mapEl.appendChild(zoomIn);
+    mapEl.appendChild(zoomOut);
+  }
+});
+
+// ── FORM SUBMIT → Google Apps Script → Google Sheet ──
 async function submitForm(inputId, okId) {
   const emailEl = document.getElementById(inputId);
   const email = emailEl.value.trim();
@@ -1282,7 +1305,7 @@ async function submitForm(inputId, okId) {
   document.getElementById(okId).style.display = 'block';
 }
 
-// Smooth scroll nav
+// ── SMOOTH SCROLL ──
 document.querySelectorAll('a[href^="#"]').forEach(a => {
   a.addEventListener('click', e => {
     e.preventDefault();
